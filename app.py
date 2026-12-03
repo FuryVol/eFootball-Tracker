@@ -1,11 +1,8 @@
 import streamlit as st
 import json
-import os
 from datetime import datetime
 
 # --- Data Handling ---
-# We use session_state to keep data while the app is running.
-# Since we can't write files easily to the cloud, we use Export/Import.
 if 'data' not in st.session_state:
     st.session_state.data = {
         "opponents": [],
@@ -15,10 +12,10 @@ if 'data' not in st.session_state:
     }
 
 def save_data():
-    st.session_state.data["matches"] = st.session_state.data["matches"] # Just a reminder
+    # Data is saved in session_state; for cloud persistence, use Export/Import
+    pass
 
 def get_stats_for_opponent(opp_name):
-    # This calculates stats specifically for one opponent vs "Me"
     if opp_name not in st.session_state.data["opponents"]:
         return None
     
@@ -28,18 +25,13 @@ def get_stats_for_opponent(opp_name):
     }
     
     for m in st.session_state.data["matches"]:
-        # Check if this match was between Me and this specific Opponent
-        # We assume p1 is Opponent and p2 is Me, or vice versa
         is_match = (m["p1"] == opp_name and m["p2"] == "Me") or (m["p1"] == "Me" and m["p2"] == opp_name)
-        
         if is_match:
-            # Determine who is who
             p1_name = m["p1"]
             p2_name = m["p2"]
             s1 = m["s1"]
             s2 = m["s2"]
             
-            # If p1 is the opponent
             if p1_name == opp_name:
                 stats["gf"] += s1
                 stats["ga"] += s2
@@ -47,7 +39,7 @@ def get_stats_for_opponent(opp_name):
                 elif s1 < s2: stats["losses"] += 1
                 else: stats["draws"] += 1
                 if s2 == 0: stats["clean_sheets"] += 1
-            else: # p2 is the opponent
+            else:
                 stats["gf"] += s2
                 stats["ga"] += s1
                 if s2 > s1: stats["wins"] += 1
@@ -57,16 +49,15 @@ def get_stats_for_opponent(opp_name):
                 
     return stats
 
-# --- UI Logic ---
-st.set_page_config(page_title="eFootball Manager", layout="wide")
+# --- UI ---
+st.set_page_config(page_title="eFootball Manager Pro", layout="wide")
 st.title("⚽ eFootball Manager Pro")
 
-# Sidebar - Navigation
 menu = st.sidebar.radio("Navigation", ["Opponent Management", "My Team Management", "Log Match", "H2H Analytics"])
 
 # --- 1. Opponent Management ---
 if menu == "Opponent Management":
-    st.header("Manage Your Rivals")
+    st.header("Rival Management")
     
     col1, col2 = st.columns(2)
     with col1:
@@ -88,17 +79,41 @@ if menu == "Opponent Management":
                     del st.session_state.data["teams"][opp_to_del]
                 st.rerun()
 
-    st.write("### Current Opponents")
-    for opp in st.session_state.data["opponents"]:
-        st.write(f"• {opp}")
+    st.divider()
+    selected_opp_manage = st.selectbox("Select Opponent to Manage Roster", options=st.session_state.data["opponents"])
+    
+    if selected_opp_manage:
+        st.subheader(f"Roster: {selected_opp_manage}")
+        
+        # Manage Roster for this specific opponent
+        c1, c2 = st.columns(2)
+        with c1:
+            new_p_name = st.text_input(f"Add Player to {selected_opp_manage}")
+            new_p_ovr = st.number_input("Overall Rating (OVR)", min_value=0, max_value=100, value=90)
+            if st.button(f"Add to {selected_opp_manage}"):
+                if new_p_name:
+                    st.session_state.data["teams"][selected_opp_manage]["players"].append({"name": new_p_name, "ovr": new_p_ovr})
+                    st.rerun()
+        
+        with c2:
+            p_to_del = st.text_input("Player name to remove")
+            if st.button("Remove Player"):
+                if p_to_del in [p["name"] for p in st.session_state.data["teams"][selected_opp_manage]["players"]]:
+                    st.session_state.data["teams"][selected_opp_manage]["players"] = \
+                        [p for p in st.session_state.data["teams"][selected_opp_manage]["players"] if p["name"] != p_to_del]
+                    st.rerun()
+        
+        st.write("### Current Squad")
+        for p in st.session_state.data["teams"][selected_opp_manage]["players"]:
+            st.write(f"⭐ {p['name']} — **OVR: {p['ovr']}**")
 
 # --- 2. My Team Management ---
 elif menu == "My Team Management":
-    st.header("Manage Your Squad")
+    st.header("Your Personal Squad")
     
     col1, col2 = st.columns(2)
     with col1:
-        new_p_name = st.text_input("Player Name")
+        new_p_name = st.text_input("Add Player to My Team")
         new_p_ovr = st.number_input("Overall Rating (OVR)", min_value=0, max_value=100, value=90)
         if st.button("Add to My Team"):
             if new_p_name:
@@ -126,32 +141,29 @@ elif menu == "Log Match":
     else:
         col1, col2 = st.columns(2)
         with col1:
-            opp1 = st.selectbox("Opponent 1", opponents)
+            opp1 = st.selectbox("Opponent 1", options=opponents)
             s1 = st.number_input("Score 1", min_value=0, step=1)
         with col2:
-            opp2 = st.selectbox("Opponent 2", opponents)
+            opp2 = st.selectbox("Opponent 2", options=opponents)
             s2 = st.number_input("Score 2", min_value=0, step=1)
 
         st.divider()
         
-        # Get players for both sides
-        team1_players = [p["name"] for p in st.session_state.data["teams"].get(opp1, {}).get("players", [])]
-        team2_players = [p["name"] for p in st.session_state.data["my_team"]]
+        # Dynamic Player Lists
+        my_team_list = [p["name"] for p in st.session_state.data["my_team"]]
+        opp1_list = [p["name"] for p in st.session_state.data["teams"].get(opp1, {}).get("players", [])]
+        opp2_list = [p["name"] for p in st.session_state.data["teams"].get(opp2, {}).get("players", [])]
+
+        st.write(f"**{opp1} Squad**")
+        scorers1 = st.multiselect(f"Select Scorers for {opp1}", options=opp1_list)
         
-        # If the second opponent is "Me", we show my team. Otherwise, we show the other opponent's team.
-        # For simplicity, we'll assume you are always playing "Yourself" vs an "Opponent"
-        # If you want a full 2-player system, we'd need a different logic, but this follows your request.
-        
-        st.write(f"**{opp1} Squad Scorers**")
-        scorers1 = st.multiselect("Select who scored for " + opp1, options=team1_players)
-        
-        st.write(f"**Your Squad Scorers**")
-        scorers2 = st.multiselect("Select who scored for You", options=team2_players)
+        st.write(f"**{opp2} Squad**")
+        scorers2 = st.multiselect(f"Select Scorers for {opp2}", options=opp2_list)
 
         if st.button("Record Match", type="primary"):
             match = {
                 "p1": opp1,
-                "p2": "Me",
+                "p2": opp2,
                 "s1": s1,
                 "s2": s2,
                 "scorers1": scorers1,
@@ -160,15 +172,25 @@ elif menu == "Log Match":
             }
             st.session_state.data["matches"].append(match)
             
-            # Update stats for the opponent
-            if opp1 in st.session_state.data["teams"]:
-                t = st.session_state.data["teams"][opp1]["stats"]
-                t["gf"] += s1
-                t["ga"] += s2
-                if s1 > s2: t["wins"] += 1
-                elif s1 < s2: t["losses"] += 1
-                else: t["draws"] += 1
-                if s2 == 0: t["clean_sheets"] += 1
+            # Update stats for both opponents
+            for o in [opp1, opp2]:
+                if o in st.session_state.data["teams"]:
+                    t = st.session_state.data["teams"][o]["stats"]
+                    # Logic: if they were p1 in the match record, they are the ones who scored s1
+                    # This is a simplified logic for the multi-opponents view
+                    t["gf"] += s1 if o == opp1 else s2
+                    t["ga"] += s2 if o == opp1 else s1
+                    if s1 > s2: 
+                        if o == opp1: t["wins"] += 1
+                        else: t["losses"] += 1
+                    elif s1 < s2:
+                        if o == opp1: t["losses"] += 1
+                        else: t["wins"] += 1
+                    else:
+                        t["draws"] += 1
+                    
+                    if (s2 == 0 and o == opp1) or (s1 == 0 and o == opp2):
+                        t["clean_sheets"] += 1
             
             st.success("Match Saved!")
             st.rerun()
@@ -200,17 +222,3 @@ elif menu == "H2H Analytics":
             for m in reversed(st.session_state.data["matches"]):
                 if m["p1"] == selected_opp or m["p2"] == selected_opp:
                     st.write(f"[{m['date']}] {m['p1']} {m['s1']} - {m['s2']} {m['p2']} | Scorers: {m['scorers1']}, {m['scorers2']}")
-
-# --- Export / Import ---
-st.sidebar.divider()
-if st.sidebar.button("Export Data (Download JSON)"):
-    json_str = json.dumps(st.session_state.data)
-    st.sidebar.download_button("Click to Download", json_str, "efootball_data.json", "application/json")
-
-if st.sidebar.button("Import Data (Upload JSON)"):
-    uploaded_file = st.sidebar.file_uploader("Choose JSON file", type="json")
-    if uploaded_file:
-        content = uploaded_file.read().decode("utf-8")
-        st.session_state.data = json.loads(content)
-        st.sidebar.success("Data Loaded!")
-        st.rerun()
