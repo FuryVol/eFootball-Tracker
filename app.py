@@ -48,13 +48,11 @@ def get_stats_for_opponent(opp_name):
                 
     return stats
 
-# --- UI Configuration ---
-st.set_page_config(page_title="eFootball Friend Tracker", layout="wide")
+# --- UI ---
+st.set_page_config(page_title="eFootball Manager Pro", layout="wide")
 
-# Simple Theme Toggle using a button instead of a complex CSS injection
+# Custom Theme Color
 theme_color = st.sidebar.color_picker("Pick App Color", "#e94560")
-
-# Apply the color to the header and buttons via a standard container
 st.markdown(f"<h1 style='color:{theme_color};'>eFootball Friend Tracker</h1>", unsafe_allow_html=True)
 
 menu = st.sidebar.radio("Navigation", ["My Team", "Opponent Management", "Log Match", "H2H Analytics"])
@@ -138,30 +136,36 @@ elif menu == "Opponent Management":
 elif menu == "Log Match":
     st.header("Log New Match")
     
-    opponents = list(st.session_state.data["opponents"].keys())
-    if len(opponents) < 2:
-        st.warning("Please add at least 2 opponents first.")
+    # Combine "Me" with the list of opponents for the dropdowns
+    team_options = ["Me"] + list(st.session_state.data["opponents"].keys())
+    
+    if len(team_options) < 2:
+        st.warning("Please add at least 1 opponent first.")
     else:
         col1, col2 = st.columns(2)
         with col1:
-            opp1 = st.selectbox("Team 1", options=opponents)
+            opp1 = st.selectbox("Team 1", options=team_options)
             s1 = st.number_input("Score 1", min_value=0, step=1)
         with col2:
-            opp2 = st.selectbox("Team 2", options=opponents)
+            opp2 = st.selectbox("Team 2", options=team_options)
             s2 = st.number_input("Score 2", min_value=0, step=1)
 
         st.divider()
         
-        # Get lists
-        my_team_list = [p["name"] for p in st.session_state.data["my_team"]]
-        opp1_list = [p["name"] for p in st.session_state.data["opponents"].get(opp1, {}).get("players", [])]
-        opp2_list = [p["name"] for p in st.session_state.data["opponents"].get(opp2, {}).get("players", [])]
+        # Determine which squad names to show
+        def get_sqd_names(name):
+            if name == "Me":
+                return [p["name"] for p in st.session_state.data["my_team"]]
+            return [p["name"] for p in st.session_state.data["opponents"].get(name, {}).get("players", [])]
+
+        t1_names = get_sqd_names(opp1)
+        t2_names = get_sqd_names(opp2)
 
         st.write(f"**{opp1} Squad**")
-        scorers1 = st.multiselect(f"Select Scorers for {opp1}", options=opp1_list)
+        scorers1 = st.multiselect(f"Select Scorers for {opp1}", options=t1_names)
         
         st.write(f"**{opp2} Squad**")
-        scorers2 = st.multiselect(f"Select Scorers for {opp2}", options=opp2_list)
+        scorers2 = st.multiselect(f"Select Scorers for {opp2}", options=t2_names)
 
         if st.button("Record Match", type="primary"):
             match = {
@@ -175,7 +179,7 @@ elif menu == "Log Match":
             }
             st.session_state.data["matches"].append(match)
             
-            # Update stats
+            # Update stats for both opponents
             for o in [opp1, opp2]:
                 if o in st.session_state.data["opponents"]:
                     t = st.session_state.data["opponents"][o]["stats"]
@@ -225,9 +229,8 @@ elif menu == "H2H Analytics":
                 if m["p1"] == selected_opp or m["p2"] == selected_opp:
                     st.write(f"[{m['date']}] {m['p1']} {m['s1']} - {m['s2']} {m['p2']} | Scorers: {m['scorers1']}, {m['scorers2']}")
 
-# --- Export/Import Section ---
+# --- Data Persistence ---
 st.sidebar.divider()
-st.sidebar.subheader("Data Sync")
 if st.sidebar.button("Export Data (Download JSON)"):
     json_str = json.dumps(st.session_state.data)
     st.sidebar.download_button("Click to Download", json_str, "efootball_data.json", "application/json")
@@ -239,4 +242,3 @@ if st.sidebar.button("Import Data (Upload JSON)"):
         st.session_state.data = json.loads(content)
         st.sidebar.success("Data Loaded!")
         st.rerun()
-
