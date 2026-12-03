@@ -1,3 +1,4 @@
+
 import streamlit as st
 import json
 from datetime import datetime
@@ -85,24 +86,23 @@ if menu == "Opponent Management":
     if selected_opp_manage:
         st.subheader(f"Roster: {selected_opp_manage}")
         
-        # Manage Roster for this specific opponent
-        c1, c2 = st.columns(2)
-        with c1:
+        col1, col2 = st.columns(2)
+        with col1:
             new_p_name = st.text_input(f"Add Player to {selected_opp_manage}")
-            new_p_ovr = st.number_input("Overall Rating (OVR)", min_value=0, max_value=100, value=90)
+            new_p_ovr = st.number_input(f"Overall Rating (OVR) for {selected_opp_manage}", min_value=0, max_value=150, value=90)
             if st.button(f"Add to {selected_opp_manage}"):
                 if new_p_name:
                     st.session_state.data["teams"][selected_opp_manage]["players"].append({"name": new_p_name, "ovr": new_p_ovr})
                     st.rerun()
         
-        with c2:
+        with col2:
             p_to_del = st.text_input("Player name to remove")
             if st.button("Remove Player"):
                 if p_to_del in [p["name"] for p in st.session_state.data["teams"][selected_opp_manage]["players"]]:
                     st.session_state.data["teams"][selected_opp_manage]["players"] = \
                         [p for p in st.session_state.data["teams"][selected_opp_manage]["players"] if p["name"] != p_to_del]
                     st.rerun()
-        
+
         st.write("### Current Squad")
         for p in st.session_state.data["teams"][selected_opp_manage]["players"]:
             st.write(f"⭐ {p['name']} — **OVR: {p['ovr']}**")
@@ -114,7 +114,7 @@ elif menu == "My Team Management":
     col1, col2 = st.columns(2)
     with col1:
         new_p_name = st.text_input("Add Player to My Team")
-        new_p_ovr = st.number_input("Overall Rating (OVR)", min_value=0, max_value=100, value=90)
+        new_p_ovr = st.number_input("Overall Rating (OVR)", min_value=0, max_value=150, value=90)
         if st.button("Add to My Team"):
             if new_p_name:
                 st.session_state.data["my_team"].append({"name": new_p_name, "ovr": new_p_ovr})
@@ -176,21 +176,21 @@ elif menu == "Log Match":
             for o in [opp1, opp2]:
                 if o in st.session_state.data["teams"]:
                     t = st.session_state.data["teams"][o]["stats"]
-                    # Logic: if they were p1 in the match record, they are the ones who scored s1
-                    # This is a simplified logic for the multi-opponents view
-                    t["gf"] += s1 if o == opp1 else s2
-                    t["ga"] += s2 if o == opp1 else s1
-                    if s1 > s2: 
-                        if o == opp1: t["wins"] += 1
-                        else: t["losses"] += 1
-                    elif s1 < s2:
-                        if o == opp1: t["losses"] += 1
-                        else: t["wins"] += 1
+                    # Logic: if this opponent was p1 in the match record, they are the ones who scored s1
+                    if o == opp1:
+                        t["gf"] += s1
+                        t["ga"] += s2
+                        if s1 > s2: t["wins"] += 1
+                        elif s1 < s2: t["losses"] += 1
+                        else: t["draws"] += 1
+                        if s2 == 0: t["clean_sheets"] += 1
                     else:
-                        t["draws"] += 1
-                    
-                    if (s2 == 0 and o == opp1) or (s1 == 0 and o == opp2):
-                        t["clean_sheets"] += 1
+                        t["gf"] += s2
+                        t["ga"] += s1
+                        if s2 > s1: t["wins"] += 1
+                        elif s2 < s1: t["losses"] += 1
+                        else: t["draws"] += 1
+                        if s1 == 0: t["clean_sheets"] += 1
             
             st.success("Match Saved!")
             st.rerun()
